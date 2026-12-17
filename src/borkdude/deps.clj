@@ -335,8 +335,7 @@ For more info, see:
           unauth-proxy-match (re-matches unauthenticated-proxy-re p)]
       (cond
         auth-proxy-match
-        (do (warn "WARNING: Proxy info is of authenticated type - discarding the user/pw as we do not support it!")
-            (proxy-info auth-proxy-match))
+        (with-meta (proxy-info auth-proxy-match) {:credentials? true})
 
         unauth-proxy-match
         (proxy-info unauth-proxy-match)
@@ -344,6 +343,10 @@ For more info, see:
         :else
         (do (warn "WARNING: Can't parse proxy info - found:" s "- proceeding without using proxy!")
             nil)))))
+
+(defn- warn-proxy-credentials [{:keys [http-proxy https-proxy]}]
+  (when (some (comp :credentials? meta) [http-proxy https-proxy])
+    (warn "WARNING: Proxy info is of authenticated type - discarding the user/pw as we do not support it!")))
 
 (defn- parse-noproxy-list
   [s]
@@ -983,6 +986,7 @@ public class ClojureToolsDownloader {
         exec-jar (io/file libexec-dir "exec.jar")
         proxy-opts (get-proxy-info)
         proxy-settings (proxy-jvm-opts proxy-opts)
+        credentials-warning (delay (warn-proxy-credentials proxy-opts))
         clj-jvm-opts (some-> (*getenv-fn* "CLJ_JVM_OPTS") (str/split #" "))
         config-dir (get-config-dir)
         tools-cp (.getPath tools-jar)
@@ -991,6 +995,7 @@ public class ClojureToolsDownloader {
           (when-not (and (.exists tools-jar)
                          ;; aborted transaction
                          (not (.exists (io/file libexec-dir "TRANSACTION_START"))))
+            @credentials-warning
             (binding [*out* *err*]
               (warn "Clojure tools not yet in expected location:" (str tools-jar))
               (clojure-tools-install! {:out-dir libexec-dir :debug debug :clj-jvm-opts clj-jvm-opts :proxy-opts proxy-opts :config-dir config-dir}))))
@@ -1145,7 +1150,9 @@ public class ClojureToolsDownloader {
                               :args args
                               :out (when tree?
                                      :string)
-                              :install-tools-fn install-tools!})]
+                              :install-tools-fn (fn []
+                                                  @credentials-warning
+                                                  (install-tools!))})]
           (when tree?
             (print out) (flush))))
       (let [cp (cond (or classpath-not-needed?
@@ -1164,6 +1171,7 @@ public class ClojureToolsDownloader {
                                "--config-project" (relativize config-project)
                                "--gen=pom" (str/join " " tools-args)])]
                 (check-java-cmd! cmd)
+                @credentials-warning
                 (install-tools!)
                 (*aux-process-fn* {:cmd cmd}))
               (:print-classpath cli-opts)
@@ -1214,6 +1222,7 @@ public class ClojureToolsDownloader {
                                        "clojure.main"]
                                       main-opts)
                     _ (check-java-cmd! main-args)
+                    _ @credentials-warning
                     ;; -X and -T require exec.jar.
                     _ (when (or exec? tool?) (install-tools!))
                     main-args (filterv some? main-args)

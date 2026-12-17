@@ -252,6 +252,47 @@
   (spit (second (drop-while #(not= "--cp-file" %) args)) "the-classpath")
   {:out nil})
 
+(defn- count-credentials-warnings [env bindings args]
+  (fs/with-temp-dir
+    [temp-dir {}]
+    (with-fresh-machine [temp-dir tools-dir _config-dir]
+      (fs/create-dirs tools-dir)
+      (spit (fs/file tools-dir (str "clojure-tools-" @@#'deps/version ".jar")) "")
+      (let [getenv deps/*getenv-fn*
+            proxy-var? #{"http_proxy" "HTTP_PROXY" "https_proxy" "HTTPS_PROXY"}
+            err (java.io.StringWriter.)]
+        (with-bindings (merge {#'*err* err
+                               #'*out* (java.io.StringWriter.)
+                               #'deps/*getenv-fn* #(if (proxy-var? %) (get env %) (getenv %))
+                               #'deps/*make-classpath-fn* write-the-classpath
+                               #'deps/*aux-process-fn* (fn [_] {:exit 0})
+                               #'deps/*clojure-process-fn* (fn [_] {:exit 0})}
+                              bindings)
+          (apply deps/-main args))
+        (count (re-seq #"discarding the user/pw" (str err)))))))
+
+(deftest proxy-credentials-warning-test
+  (let [credentials {"http_proxy" "http://user:pw@aHost:1234"
+                     "https_proxy" "http://user:pw@aHost:1234"}
+        default-classpath-fn {#'deps/*make-classpath-fn*
+                              (fn [{:keys [install-tools-fn] :as opts}]
+                                (install-tools-fn)
+                                (write-the-classpath opts))}]
+    (testing "-Spath with a classpath hook that skips Java prints no warning"
+      (is (= 0 (count-credentials-warnings credentials {} ["-Spath"]))))
+    (testing "-Sdescribe prints no warning"
+      (is (= 0 (count-credentials-warnings credentials {} ["-Sdescribe"]))))
+    (testing "-Spath with Java prints 1 warning"
+      (is (= 1 (count-credentials-warnings credentials default-classpath-fn ["-Spath"]))))
+    (testing "-M prints 1 warning"
+      (is (= 1 (count-credentials-warnings credentials {} ["-M" "-e" "1"])))
+      (is (= 1 (count-credentials-warnings credentials default-classpath-fn ["-M" "-e" "1"]))))
+    (testing "-Spom prints 1 warning"
+      (is (= 1 (count-credentials-warnings credentials {} ["-Spom"]))))
+    (testing "a proxy without credentials prints no warning"
+      (is (= 0 (count-credentials-warnings {"https_proxy" "http://aHost:1234"}
+                                           default-classpath-fn ["-M" "-e" "1"]))))))
+
 (deftest exec-and-tool-mode-install-first-test
   (testing "-Ttools installs the default tools descriptor"
     (fs/with-temp-dir
