@@ -13,9 +13,6 @@ DEPS_CLJ_TOOLS_VERSION=1.11.1.1165 bb clojure
 ## 1.12.8.1691
 
 - Catch up with Clojure CLI 1.12.8.1691
-
-## Unreleased
-
 - Do not warn about proxy credentials if the classpath is computed without Java
 
 ## 1.12.8.1686
@@ -25,9 +22,6 @@ DEPS_CLJ_TOOLS_VERSION=1.11.1.1165 bb clojure
 ## 1.12.7.1681
 
 - Catch up with Clojure CLI 1.12.7.1681
-
-## Unreleased
-
 - Allow `--version`, `--help`, `-Sdescribe` and a cached `-Spath` to run without Java.
 - Skip Clojure tools installation for `--version`, `--help` and `-Sdescribe`.
 - Defer `exec.jar` installation until `-X` or `-T` starts Clojure. Classpath resolution and named tools may still require installation.
