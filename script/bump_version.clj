@@ -82,7 +82,8 @@
       (throw (ex-info "Could not find changelog marker in CHANGELOG.md" {})))
     (let [insert-at (+ idx (count marker))
           head (subs content 0 insert-at)
-          tail (subs content insert-at)
+          tail (str/replace-first (subs content insert-at)
+                                  #"^\n## Unreleased\n\n" "")
           entry (format "\n## %s\n\n- Catch up with Clojure CLI %s\n"
                         new-version new-version)]
       (spit changelog-file (str head entry tail)))))
